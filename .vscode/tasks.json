@@ -1,0 +1,32 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Maven: Тесты (mvnw test)",
+            "type": "shell",
+            "command": ".\\mvnw.cmd test",
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Maven: Сборка JAR (mvnw package)",
+            "type": "shell",
+            "command": ".\\mvnw.cmd package",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Maven: Генерация Javadoc",
+            "type": "shell",
+            "command": ".\\mvnw.cmd javadoc:javadoc",
+            "group": "build",
+            "problemMatcher": []
+        }
+    ]
+}
