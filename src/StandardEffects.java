@@ -14,6 +14,9 @@ public final class StandardEffects {
             Card self,
             CardEffect.TableState state,
             Class<? extends CardEffect> effectClass) {
+        if (state.getPendingDrawCount() > 0) {
+            return false;
+        }
         return (self.getColor() != null && self.getColor() == state.getActiveColor())
                 || effectClass.isInstance(state.getTopCard().getEffect());
     }
@@ -58,6 +61,9 @@ public final class StandardEffects {
 
         @Override
         public boolean canPlay(Card self, TableState state) {
+            if (state.getPendingDrawCount() > 0) {
+                return false;
+            }
             if (self.getColor() != null && self.getColor() == state.getActiveColor()) {
                 return true;
             }
@@ -170,12 +176,17 @@ public final class StandardEffects {
 
         @Override
         public boolean canPlay(Card self, TableState state) {
-            return matchesColorOrSameEffect(self, state, DrawTwoEffect.class);
+            boolean topIsDrawTwo = state.getTopCard().getEffect() instanceof DrawTwoEffect;
+            if (state.getPendingDrawCount() > 0) {
+                return topIsDrawTwo;
+            }
+            return (self.getColor() != null && self.getColor() == state.getActiveColor())
+                    || topIsDrawTwo;
         }
 
         @Override
         public void apply(TurnContext context) {
-            context.drawForNextPlayerAndSkip(2);
+            context.addPendingDraw(2);
         }
 
         @Override
@@ -211,7 +222,7 @@ public final class StandardEffects {
 
         @Override
         public boolean canPlay(Card self, TableState state) {
-            return true;
+            return state.getPendingDrawCount() == 0;
         }
 
         @Override
@@ -231,7 +242,7 @@ public final class StandardEffects {
     }
 
     /**
-     * Эффект дикой карты «Возьми четыре» (+4).
+     * Эффект дикой карты «Возьми четыре» (+4) с выбором цвета и оспариванием.
      */
     public static final class WildDrawFourEffect implements CardEffect {
 
@@ -252,13 +263,14 @@ public final class StandardEffects {
 
         @Override
         public boolean canPlay(Card self, TableState state) {
-            return true;
+            return state.getPendingDrawCount() == 0;
         }
 
         @Override
         public void apply(TurnContext context) {
+            CardColor previousColor = context.getPreviousActiveColor();
             context.setActiveColor(context.getChosenColor());
-            context.drawForNextPlayerAndSkip(4);
+            context.initiateDrawChallenge(4, 6, previousColor);
         }
 
         @Override

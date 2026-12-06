@@ -22,7 +22,25 @@ public final class Game implements CardEffect.TableState {
         NOT_STARTED,
         PLAYING,
         AFTER_DRAW,
+        AWAITING_CHALLENGE,
         FINISHED
+    }
+
+    /**
+     * Данные активного оспаривания карты смены цвета (+4).
+     *
+     * @param challengerIndex          индекс игрока, принимающего решение об оспаривании
+     * @param suspectIndex             индекс игрока, выложившего карту +4
+     * @param previousActiveColor      цвет стола до розыгрыша карты +4
+     * @param baseDrawCount            штраф при согласии (обычно 4)
+     * @param failedChallengeDrawCount штраф при неудачном оспаривании (обычно 6)
+     */
+    public record ChallengeInfo(
+            int challengerIndex,
+            int suspectIndex,
+            CardColor previousActiveColor,
+            int baseDrawCount,
+            int failedChallengeDrawCount) {
     }
 
     /** Направление передачи хода. */
@@ -137,6 +155,15 @@ public final class Game implements CardEffect.TableState {
             }
             return -1;
         }
+
+        private boolean hasColorCard(CardColor color) {
+            for (Card card : hand) {
+                if (card.getColor() == color) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     private static final int DEFAULT_HAND_SIZE = 7;
@@ -156,7 +183,9 @@ public final class Game implements CardEffect.TableState {
     private CardColor activeColor;
     private Direction direction = Direction.CLOCKWISE;
     private int currentPlayerIndex;
+    private int pendingDrawCount;
     private Card drawnCardForDecision;
+    private ChallengeInfo pendingChallenge;
     private Integer winnerIndex;
     private int winnerRoundPoints;
     private int consecutiveStalematePasses;
@@ -333,6 +362,10 @@ public final class Game implements CardEffect.TableState {
     public List<GameEvent> drawCard(int playerIndex) {
         requirePhase(Phase.PLAYING, "Добор возможен только в основной фазе хода");
         requireCurrentPlayer(playerIndex);
+        if (pendingDrawCount > 0) {
+            throw new InvalidMoveException(
+                    "На столе активен штраф +" + pendingDrawCount + ". Выложите +2 или заберите штраф");
+        }
 
         Player player = players.get(playerIndex);
         List<GameEvent> events = new ArrayList<>();
@@ -400,6 +433,84 @@ public final class Game implements CardEffect.TableState {
         this.phase = Phase.PLAYING;
         this.currentPlayerIndex = nextIndex(currentPlayerIndex, 1);
         return recordEvents(List.of(new GameEvent.TurnPassed(players.get(playerIndex).getName())));
+    }
+
+    /**
+     * Забирает накопленный штраф (например, от карты или цепочки {@code +2}) и завершает свой ход.
+     *
+     * @param playerIndex индекс текущего игрока
+     * @return список событий хода
+     */
+    public List<GameEvent> acceptPendingDraw(int playerIndex) {
+        requirePhase(Phase.PLAYING, "Забрать накопленный штраф можно только в свой ход");
+        requireCurrentPlayer(playerIndex);
+        if (pendingDrawCount <= 0) {
+            throw new InvalidMoveException("Сейчас нет активного накопленного штрафа");
+        }
+        Player player = players.get(playerIndex);
+        int amount = pendingDrawCount;
+        pendingDrawCount = 0;
+
+        List<GameEvent> events = new ArrayList<>();
+        drawCards(player, amount, true, true, events);
+        currentPlayerIndex = nextIndex(currentPlayerIndex, 1);
+        return recordEvents(events);
+    }
+
+    /**
+     * Принимает решение по оспариванию карты смены цвета (+4) с проверкой руки сыгравшего.
+     *
+     * @param playerIndex индекс следующего игрока, которому адресован штраф
+     * @param challenge   {@code true} — оспорить с проверкой руки, {@code false} — принять штраф 4 карты
+     * @return список событий разрешения спора
+     */
+    public List<GameEvent> respondToChallenge(int playerIndex, boolean challenge) {
+        requirePhase(Phase.AWAITING_CHALLENGE, "Сейчас нет активного оспаривания карты смены цвета");
+        if (playerIndex != pendingChallenge.challengerIndex()) {
+            throw new InvalidMoveException(
+                    "Решение должен принять игрок " + players.get(pendingChallenge.challengerIndex()).getName());
+        }
+
+        ChallengeInfo info = this.pendingChallenge;
+        Player challenger = players.get(info.challengerIndex());
+        Player suspect = players.get(info.suspectIndex());
+        List<GameEvent> events = new ArrayList<>();
+
+        if (!challenge) {
+            int drawn = drawCards(challenger, info.baseDrawCount(), true, false, events);
+            events.add(new GameEvent.ChallengeResolved(
+                    challenger.getName(), suspect.getName(), false, false, drawn, challenger.getName()));
+            this.pendingChallenge = null;
+            if (suspect.getHandSize() == 0) {
+                finishGame(suspect.getIndex(), false, events);
+            } else {
+                this.phase = Phase.PLAYING;
+                this.currentPlayerIndex = nextIndex(challenger.getIndex(), 1);
+            }
+            return recordEvents(events);
+        }
+
+        boolean guilty = suspect.hasColorCard(info.previousActiveColor());
+        if (guilty) {
+            int drawn = drawCards(suspect, info.baseDrawCount(), true, false, events);
+            events.add(new GameEvent.ChallengeResolved(
+                    challenger.getName(), suspect.getName(), true, true, drawn, suspect.getName()));
+            this.pendingChallenge = null;
+            this.phase = Phase.PLAYING;
+            this.currentPlayerIndex = challenger.getIndex();
+        } else {
+            int drawn = drawCards(challenger, info.failedChallengeDrawCount(), true, false, events);
+            events.add(new GameEvent.ChallengeResolved(
+                    challenger.getName(), suspect.getName(), true, false, drawn, challenger.getName()));
+            this.pendingChallenge = null;
+            if (suspect.getHandSize() == 0) {
+                finishGame(suspect.getIndex(), false, events);
+            } else {
+                this.phase = Phase.PLAYING;
+                this.currentPlayerIndex = nextIndex(challenger.getIndex(), 1);
+            }
+        }
+        return recordEvents(events);
     }
 
     /**
@@ -472,13 +583,14 @@ public final class Game implements CardEffect.TableState {
             player.unoDeclared = false;
         }
 
+        CardColor previousColor = this.activeColor;
         deck.discard(card);
         if (card.getColor() != null) {
             this.activeColor = card.getColor();
         }
 
         List<GameEvent> effectEvents = new ArrayList<>();
-        ActiveTurnContext context = new ActiveTurnContext(chosenColor, effectEvents);
+        ActiveTurnContext context = new ActiveTurnContext(previousColor, chosenColor, effectEvents);
         card.getEffect().apply(context);
 
         List<GameEvent> turnEvents = new ArrayList<>();
@@ -486,7 +598,22 @@ public final class Game implements CardEffect.TableState {
         turnEvents.addAll(effectEvents);
 
         if (player.getHandSize() == 0) {
+            if (phase == Phase.AWAITING_CHALLENGE) {
+                currentPlayerIndex = pendingChallenge.challengerIndex();
+                return recordEvents(turnEvents);
+            }
+            if (pendingDrawCount > 0) {
+                int targetIdx = nextIndex(player.getIndex(), 1 + context.extraSkips);
+                int penalty = pendingDrawCount;
+                pendingDrawCount = 0;
+                drawCards(players.get(targetIdx), penalty, true, true, turnEvents);
+            }
             finishGame(player.getIndex(), false, turnEvents);
+            return recordEvents(turnEvents);
+        }
+
+        if (phase == Phase.AWAITING_CHALLENGE) {
+            currentPlayerIndex = pendingChallenge.challengerIndex();
             return recordEvents(turnEvents);
         }
 
@@ -539,6 +666,8 @@ public final class Game implements CardEffect.TableState {
         this.winnerRoundPoints = totalPoints;
         this.phase = Phase.FINISHED;
         this.drawnCardForDecision = null;
+        this.pendingChallenge = null;
+        this.pendingDrawCount = 0;
         events.add(new GameEvent.GameFinished(
                 players.get(winnerIdx).getName(),
                 totalPoints,
@@ -616,6 +745,16 @@ public final class Game implements CardEffect.TableState {
         return activeColor;
     }
 
+    @Override
+    public int getPendingDrawCount() {
+        return pendingDrawCount;
+    }
+
+    /** @return данные активного оспаривания +4 или {@code null} */
+    public ChallengeInfo getPendingChallenge() {
+        return pendingChallenge;
+    }
+
     /** @return текущее направление хода */
     public Direction getDirection() {
         return direction;
@@ -655,7 +794,7 @@ public final class Game implements CardEffect.TableState {
      */
     public List<Integer> getPlayableCardIndices(int playerIndex) {
         validatePlayerIndex(playerIndex);
-        if (phase == Phase.NOT_STARTED || phase == Phase.FINISHED) {
+        if (phase == Phase.NOT_STARTED || phase == Phase.FINISHED || phase == Phase.AWAITING_CHALLENGE) {
             return List.of();
         }
         if (phase == Phase.AFTER_DRAW) {
@@ -707,13 +846,23 @@ public final class Game implements CardEffect.TableState {
 
     private final class ActiveTurnContext implements CardEffect.TurnContext {
 
+        private final CardColor previousActiveColor;
         private final CardColor chosenColor;
         private final List<GameEvent> events;
         private int extraSkips;
 
-        private ActiveTurnContext(CardColor chosenColor, List<GameEvent> events) {
+        private ActiveTurnContext(
+                CardColor previousActiveColor,
+                CardColor chosenColor,
+                List<GameEvent> events) {
+            this.previousActiveColor = previousActiveColor;
             this.chosenColor = chosenColor;
             this.events = events;
+        }
+
+        @Override
+        public CardColor getPreviousActiveColor() {
+            return previousActiveColor;
         }
 
         @Override
@@ -751,6 +900,26 @@ public final class Game implements CardEffect.TableState {
             extraSkips++;
             drawCards(players.get(targetIdx), count, true, true, events);
             events.add(new GameEvent.PlayerSkipped(players.get(targetIdx).getName()));
+        }
+
+        @Override
+        public void addPendingDraw(int count) {
+            if (count <= 0) {
+                throw new IllegalArgumentException("Штраф добора должен быть положительным");
+            }
+            pendingDrawCount += count;
+        }
+
+        @Override
+        public void initiateDrawChallenge(int baseDraw, int failedChallengeDraw, CardColor previousColor) {
+            int challengerIdx = nextIndex(currentPlayerIndex, 1 + extraSkips);
+            pendingChallenge = new ChallengeInfo(
+                    challengerIdx,
+                    currentPlayerIndex,
+                    previousColor,
+                    baseDraw,
+                    failedChallengeDraw);
+            phase = Phase.AWAITING_CHALLENGE;
         }
     }
 }

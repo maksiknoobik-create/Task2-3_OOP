@@ -61,6 +61,12 @@ public interface Bot {
             List<GameEvent> events = new ArrayList<>();
             Random rng = game.getRandom();
 
+            if (game.getPhase() == Game.Phase.AWAITING_CHALLENGE) {
+                boolean challenge = shouldChallengeWildDrawFour(game, game.getPendingChallenge(), rng);
+                events.addAll(game.respondToChallenge(playerIndex, challenge));
+                return events;
+            }
+
             Integer catchTarget = findUnoCatchTarget(game, playerIndex, rng);
             if (catchTarget != null) {
                 events.addAll(game.catchForgottenUno(playerIndex, catchTarget));
@@ -73,6 +79,11 @@ public interface Bot {
                 CardColor color = card.requiresColorChoice() ? chooseColor(game, playerIndex, rng) : null;
                 maybeDeclareUno(game, playerIndex, rng, events);
                 events.addAll(game.playCard(playerIndex, cardIndex, color));
+                return events;
+            }
+
+            if (game.getPendingDrawCount() > 0) {
+                events.addAll(game.acceptPendingDraw(playerIndex));
                 return events;
             }
 
@@ -89,6 +100,9 @@ public interface Bot {
         protected abstract int chooseCardIndex(Game game, int playerIndex, List<Integer> playable, Random rng);
 
         protected abstract CardColor chooseColor(Game game, int playerIndex, Random rng);
+
+        protected abstract boolean shouldChallengeWildDrawFour(
+                Game game, Game.ChallengeInfo challenge, Random rng);
 
         protected final void maybeDeclareUno(Game game, int playerIndex, Random rng, List<GameEvent> events) {
             Game.Player player = game.getPlayer(playerIndex);
@@ -131,6 +145,11 @@ public interface Bot {
         protected CardColor chooseColor(Game game, int playerIndex, Random rng) {
             CardColor[] colors = CardColor.values();
             return colors[rng.nextInt(colors.length)];
+        }
+
+        @Override
+        protected boolean shouldChallengeWildDrawFour(Game game, Game.ChallengeInfo challenge, Random rng) {
+            return rng.nextDouble() < 0.30;
         }
     }
 
@@ -190,6 +209,13 @@ public interface Bot {
                 }
             }
             return bestColors.get(rng.nextInt(bestColors.size()));
+        }
+
+        @Override
+        protected boolean shouldChallengeWildDrawFour(Game game, Game.ChallengeInfo challenge, Random rng) {
+            int suspectCards = game.getPlayer(challenge.suspectIndex()).getHandSize();
+            double prob = suspectCards >= 4 ? 0.50 : 0.20;
+            return rng.nextDouble() < prob;
         }
     }
 }

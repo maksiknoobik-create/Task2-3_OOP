@@ -140,6 +140,8 @@ class UnoRulesTest {
                         num(CardColor.GREEN, 6), num(CardColor.YELLOW, 7)
                 ));
         game.playCard(0, 0);
+        assertEquals(2, game.getPendingDrawCount());
+        game.acceptPendingDraw(1);
         assertEquals(4, game.getPlayer(1).getHandSize());
         assertEquals(2, game.getCurrentPlayerIndex());
     }
@@ -173,6 +175,8 @@ class UnoRulesTest {
                 ));
         game.playCard(0, 0, CardColor.BLUE);
         assertEquals(CardColor.BLUE, game.getActiveColor());
+        assertEquals(Game.Phase.AWAITING_CHALLENGE, game.getPhase());
+        game.respondToChallenge(1, false);
         assertEquals(6, game.getPlayer(1).getHandSize());
         assertEquals(2, game.getCurrentPlayerIndex());
     }

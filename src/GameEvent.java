@@ -15,6 +15,7 @@ public sealed interface GameEvent permits
         GameEvent.DeckExhausted,
         GameEvent.UnoDeclared,
         GameEvent.UnoPenaltyApplied,
+        GameEvent.ChallengeResolved,
         GameEvent.GameFinished {
 
     /** Партия началась, карты розданы и открыта стартовая карта. */
@@ -56,6 +57,16 @@ public sealed interface GameEvent permits
 
     /** Игрок оштрафован за забытое объявление «Уно». */
     record UnoPenaltyApplied(String targetName, String reporterName, int penaltyCards) implements GameEvent {
+    }
+
+    /** Завершена проверка оспаривания карты смены цвета (+4). */
+    record ChallengeResolved(
+            String challengerName,
+            String suspectName,
+            boolean challenged,
+            boolean guilty,
+            int drawnCards,
+            String penalizedPlayerName) implements GameEvent {
     }
 
     /** Партия завершена и подсчитаны очки победителя. */

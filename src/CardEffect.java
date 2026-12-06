@@ -23,12 +23,26 @@ public interface CardEffect {
          * @return активный цвет
          */
         CardColor getActiveColor();
+
+        /**
+         * Возвращает размер накопленного штрафа добора (например, от цепочки +2).
+         *
+         * @return количество штрафных карт
+         */
+        int getPendingDrawCount();
     }
 
     /**
      * Контекст выполнения эффекта сыгранной карты.
      */
     interface TurnContext {
+        /**
+         * Возвращает цвет стола непосредственно до хода этой картой.
+         *
+         * @return предыдущий активный цвет
+         */
+        CardColor getPreviousActiveColor();
+
         /**
          * Возвращает цвет, выбранный игроком для дикой карты (или {@code null}).
          *
@@ -59,6 +73,22 @@ public interface CardEffect {
          * @param count количество карт добора
          */
         void drawForNextPlayerAndSkip(int count);
+
+        /**
+         * Добавляет карты к накопленному штрафу добора (например, +2 поверх +2).
+         *
+         * @param count количество добавляемых карт
+         */
+        void addPendingDraw(int count);
+
+        /**
+         * Переводит партию в фазу оспаривания карты смены цвета (+4) с проверкой руки.
+         *
+         * @param baseDraw            число карт при согласии со штрафом
+         * @param failedChallengeDraw число карт при неудачном оспаривании
+         * @param previousColor       предыдущий активный цвет до хода
+         */
+        void initiateDrawChallenge(int baseDraw, int failedChallengeDraw, CardColor previousColor);
     }
 
     /**
