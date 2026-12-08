@@ -89,6 +89,42 @@ public interface CardEffect {
          * @param previousColor       предыдущий активный цвет до хода
          */
         void initiateDrawChallenge(int baseDraw, int failedChallengeDraw, CardColor previousColor);
+
+        /**
+         * Возвращает индекс игрока, выложившего текущую карту.
+         *
+         * @return индекс текущего игрока
+         */
+        int getCurrentPlayerIndex();
+
+        /**
+         * Возвращает индекс следующего по текущему направлению игрока.
+         *
+         * @return индекс следующего игрока
+         */
+        int getNextPlayerIndex();
+
+        /**
+         * Возвращает общее число игроков за столом.
+         *
+         * @return количество игроков
+         */
+        int getPlayerCount();
+
+        /**
+         * Заставляет указанного игрока немедленно добрать заданное число карт.
+         *
+         * @param playerIndex индекс игрока
+         * @param count       число добираемых карт
+         */
+        void drawCardsForPlayer(int playerIndex, int count);
+
+        /**
+         * Записывает произвольное событие в журнал партии от имени пользовательского эффекта.
+         *
+         * @param description описание сработавшего эффекта
+         */
+        void emitCustomEvent(String description);
     }
 
     /**

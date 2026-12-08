@@ -87,6 +87,8 @@ public final class ConsoleUI {
                     "%s ловит %s на забытом «УНО» — штраф +%d карты!",
                     e.reporterName(), e.targetName(), e.penaltyCards());
             case GameEvent.ChallengeResolved e -> formatChallenge(e);
+            case GameEvent.CustomEffectApplied e -> String.format(
+                    "Эффект [%s]: %s", e.cardName(), e.description());
             case GameEvent.GameFinished e -> formatFinished(e);
         };
     }

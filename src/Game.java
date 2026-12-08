@@ -590,7 +590,7 @@ public final class Game implements CardEffect.TableState {
         }
 
         List<GameEvent> effectEvents = new ArrayList<>();
-        ActiveTurnContext context = new ActiveTurnContext(previousColor, chosenColor, effectEvents);
+        ActiveTurnContext context = new ActiveTurnContext(card, previousColor, chosenColor, effectEvents);
         card.getEffect().apply(context);
 
         List<GameEvent> turnEvents = new ArrayList<>();
@@ -846,15 +846,18 @@ public final class Game implements CardEffect.TableState {
 
     private final class ActiveTurnContext implements CardEffect.TurnContext {
 
+        private final Card playedCard;
         private final CardColor previousActiveColor;
         private final CardColor chosenColor;
         private final List<GameEvent> events;
         private int extraSkips;
 
         private ActiveTurnContext(
+                Card playedCard,
                 CardColor previousActiveColor,
                 CardColor chosenColor,
                 List<GameEvent> events) {
+            this.playedCard = playedCard;
             this.previousActiveColor = previousActiveColor;
             this.chosenColor = chosenColor;
             this.events = events;
@@ -920,6 +923,36 @@ public final class Game implements CardEffect.TableState {
                     baseDraw,
                     failedChallengeDraw);
             phase = Phase.AWAITING_CHALLENGE;
+        }
+
+        @Override
+        public int getCurrentPlayerIndex() {
+            return currentPlayerIndex;
+        }
+
+        @Override
+        public int getNextPlayerIndex() {
+            return nextIndex(currentPlayerIndex, 1 + extraSkips);
+        }
+
+        @Override
+        public int getPlayerCount() {
+            return players.size();
+        }
+
+        @Override
+        public void drawCardsForPlayer(int playerIndex, int count) {
+            validatePlayerIndex(playerIndex);
+            if (count <= 0) {
+                throw new IllegalArgumentException("Число добираемых карт должно быть положительным");
+            }
+            drawCards(players.get(playerIndex), count, true, true, events);
+        }
+
+        @Override
+        public void emitCustomEvent(String description) {
+            Objects.requireNonNull(description, "Описание события не может быть null");
+            events.add(new GameEvent.CustomEffectApplied(playedCard.getEffect().getName(), description));
         }
     }
 }

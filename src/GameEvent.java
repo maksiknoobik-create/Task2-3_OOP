@@ -16,6 +16,7 @@ public sealed interface GameEvent permits
         GameEvent.UnoDeclared,
         GameEvent.UnoPenaltyApplied,
         GameEvent.ChallengeResolved,
+        GameEvent.CustomEffectApplied,
         GameEvent.GameFinished {
 
     /** Партия началась, карты розданы и открыта стартовая карта. */
@@ -67,6 +68,10 @@ public sealed interface GameEvent permits
             boolean guilty,
             int drawnCards,
             String penalizedPlayerName) implements GameEvent {
+    }
+
+    /** Сработал дополнительный или пользовательский эффект карты. */
+    record CustomEffectApplied(String cardName, String description) implements GameEvent {
     }
 
     /** Партия завершена и подсчитаны очки победителя. */
