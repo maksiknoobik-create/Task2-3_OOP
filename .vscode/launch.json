@@ -6,8 +6,9 @@
             "name": "Запуск игры Уно (Консоль)",
             "request": "launch",
             "mainClass": "Main",
-            "projectName": "uno-game",
+            "projectName": "ru.uno-uno-game",
             "console": "integratedTerminal",
+            "encoding": "UTF-8",
             "vmArgs": "-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -Dstdin.encoding=UTF-8"
         }
     ]
